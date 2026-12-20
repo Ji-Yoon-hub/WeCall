@@ -1,6 +1,26 @@
 package local.wecall;
 public class Test {
     public static void main(String[] args) {
+        FloatPress press=new FloatPress();
+        for(int wait:new int[]{300,500,1000}){
+            press.down(100,wait);
+            if(press.timeout(99+wait)!=FloatPress.Result.NONE || press.timeout(100+wait)!=FloatPress.Result.HOLD
+                    || press.timeout(101+wait)!=FloatPress.Result.NONE || press.move(true)
+                    || press.up(200+wait,true)!=FloatPress.Result.NONE)throw new AssertionError("hold before lift");
+            press.down(100,wait);
+            if(press.up(101,false)!=FloatPress.Result.TAP || press.timeout(200+wait)!=FloatPress.Result.NONE)
+                throw new AssertionError("tap");
+            press.down(100,wait);
+            if(!press.move(true) || press.timeout(200+wait)!=FloatPress.Result.NONE
+                    || press.up(201+wait,false)!=FloatPress.Result.DRAG)throw new AssertionError("drag");
+            press.down(100,wait);press.cancel();
+            if(press.timeout(200+wait)!=FloatPress.Result.NONE || press.up(300+wait,false)!=FloatPress.Result.NONE)
+                throw new AssertionError("cancel");
+            press.down(100,wait);
+            if(press.up(100+wait,false)!=FloatPress.Result.HOLD || press.timeout(200+wait)!=FloatPress.Result.NONE)
+                throw new AssertionError("delayed callback");
+        }
+        System.out.println("15 floating gesture cases passed");
         Callers.Batch batch=new Callers.Batch();
         for(int i=0;i<500;i++)if(!batch.toggle("Name"+i))throw new AssertionError();
         if(batch.toggle("extra") || batch.names.size()!=500 || !batch.toggle("Name1")

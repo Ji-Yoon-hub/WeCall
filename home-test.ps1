@@ -33,6 +33,13 @@ $m=$m.Replace('    private boolean xiaomi()',@"
                     throw new IllegalStateException("step "+i);
                 checks+=5;
             }
+            for(int i=0;i<2;i++){
+                toggles.get("float").performClick();
+                if(Options.selected(p)!=3 || !Monitor.enabled(p) || !toggles.get("master").isChecked()
+                        || toggles.get("float").isChecked()!=(i==1))
+                    throw new IllegalStateException("overlay visibility "+i);
+                checks+=4;
+            }
             android.util.Log.i("WeCallHome","control checks="+checks);
             scroll.postDelayed(()->{
                 try(java.io.FileOutputStream out=openFileOutput("home.png",MODE_PRIVATE)){

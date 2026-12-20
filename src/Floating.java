@@ -13,9 +13,47 @@ final class Floating {
     private final WindowManager wm;
     private final WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
     private TextView view;
+    private TextView progress;
+    private final Runnable clearProgress=this::hideProgress;
+    void hideProgress(){
+        if(progress==null)return;
+        progress.removeCallbacks(clearProgress);
+        wm.removeViewImmediate(progress);
+        progress=null;
+    }
+    void showProgress(String label,int duration){
+        if(!Quick.connected || p.getBoolean("float",true) || !Monitor.enabled(p))return;
+        if(progress==null){
+            TextView text=new TextView(c);
+            text.setText(label);
+            text.setTextSize(14);
+            text.setTextColor(Color.WHITE);
+            text.setPadding(dp(16),dp(8),dp(16),dp(8));
+            text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            GradientDrawable bg=new GradientDrawable();
+            bg.setColor(0xee55394a);bg.setCornerRadius(dp(22));text.setBackground(bg);
+            WindowManager.LayoutParams params=new WindowManager.LayoutParams(-2,-2,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    PixelFormat.TRANSLUCENT);
+            params.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;
+            params.y=dp(14);
+            params.setTitle("自动接听提示");
+            try{wm.addView(text,params);}
+            catch(WindowManager.BadTokenException | SecurityException e){return;}
+            progress=text;
+        }
+        progress.setText(label);
+        progress.removeCallbacks(clearProgress);
+        progress.postDelayed(clearProgress,duration);
+    }
     private float downX,downY;
     private int oldX,oldY;
-    private boolean moving;
+    private final FloatPress press=new FloatPress();
+    private final Runnable hold=()->{
+        if(press.timeout(android.os.SystemClock.uptimeMillis())==FloatPress.Result.HOLD
+                && view!=null && view.isAttachedToWindow() && !locked())view.performLongClick();
+    };
     private static Floating current;
     private boolean home;
     static void homeVisible(boolean visible) {
@@ -41,7 +79,6 @@ final class Floating {
         lp.width=dp(66);lp.height=dp(48);
     }
     void configurationChanged(){
-        moving=false;
         remove();resize();update();
     }
     private int savedY(){
@@ -53,13 +90,18 @@ final class Floating {
     private boolean locked(){return c.getSystemService(KeyguardManager.class).isKeyguardLocked();}
     void remove(){
         if(view!=null){
-            moving=false;
+            view.removeCallbacks(hold);
+            press.cancel();
             wm.removeViewImmediate(view);view=null;
         }
-        if(!Quick.connected && current==this)current=null;
+        if(!Quick.connected){
+            hideProgress();
+            if(current==this)current=null;
+        }
     }
     void update(){
         if(!p.getBoolean("float",true) || !Quick.connected){remove();return;}
+        hideProgress();
         if(view==null){
             view=new TextView(c);
             view.setGravity(Gravity.CENTER);
@@ -82,36 +124,38 @@ final class Floating {
             });
             view.setOnTouchListener((v,e)->{
                 float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+                boolean moved=Math.hypot(dx,dy)>ViewConfiguration.get(c).getScaledTouchSlop();
                 switch(e.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:
+                        v.removeCallbacks(hold);
                         downX=e.getRawX();downY=e.getRawY();oldX=lp.x;oldY=lp.y;
-                        moving=false;
-
+                        int timeout=ViewConfiguration.getLongPressTimeout();
+                        press.down(e.getDownTime(),timeout);
+                        v.postDelayed(hold,Math.max(0L,e.getDownTime()+timeout-android.os.SystemClock.uptimeMillis()));
                         return true;
                     case MotionEvent.ACTION_MOVE:
-
-                        if(!moving && Math.hypot(dx,dy)>ViewConfiguration.get(c).getScaledTouchSlop()){
-                            moving=true;
-                        }
-                        if(moving) {
+                        if(press.move(moved)){
+                            v.removeCallbacks(hold);
                             lp.x=Math.max(dp(5),Math.min(end(),oldX+(int)dx));
                             lp.y=y(oldY+(int)dy);
                             wm.updateViewLayout(v,lp);
                         }
                         return true;
+                    case MotionEvent.ACTION_POINTER_DOWN:
                     case MotionEvent.ACTION_CANCEL:
-                        moving=false;
-                        lp.x=oldX;lp.y=oldY;
-                        wm.updateViewLayout(v,lp);
+                        v.removeCallbacks(hold);
+                        if(press.dragging()){
+                            lp.x=oldX;lp.y=oldY;
+                            wm.updateViewLayout(v,lp);
+                        }
+                        press.cancel();
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if(!moving && Math.hypot(dx,dy)<=ViewConfiguration.get(c).getScaledTouchSlop()){
-                            if(e.getEventTime()-e.getDownTime()>=ViewConfiguration.getLongPressTimeout())
-                                v.performLongClick();
-                            else v.performClick();
-                            return true;
-                        }
-                        moving=false;
+                        v.removeCallbacks(hold);
+                        FloatPress.Result result=press.up(e.getEventTime(),moved);
+                        if(result==FloatPress.Result.TAP)v.performClick();
+                        if(result==FloatPress.Result.HOLD)v.performLongClick();
+                        if(result!=FloatPress.Result.DRAG)return true;
                         lp.x=oldX+Math.round(dx);
                         lp.y=oldY+Math.round(dy);
                         boolean left=lp.x+lp.width/2<width()/2;
@@ -125,7 +169,7 @@ final class Floating {
             try {wm.addView(view,lp);}
             catch(WindowManager.BadTokenException | SecurityException e){view=null;return;}
         }
-        if(!moving) {
+        if(!press.dragging()) {
             lp.x=p.getBoolean("floatLeft",false)?dp(5):end();
             lp.y=home && !p.contains("floatFraction") && !p.contains("floatY")?y(height()):savedY();
             wm.updateViewLayout(view,lp);

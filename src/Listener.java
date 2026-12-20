@@ -11,6 +11,12 @@ public class Listener extends AccessibilityService {
     long waitForWindowUntil;
     private long inviteAt, lastFrame, firstWindowAt;
     private int videoWindow=-1;
+    private long voipSeen;
+    private String phase="idle";
+    @Override protected void dump(java.io.FileDescriptor fd,java.io.PrintWriter out,String[] args){
+        out.println("WeCall phase="+phase+" button="+(prefs!=null && prefs.getBoolean("float",true))
+                +" foreground="+Monitor.running);
+    }
     private boolean takingFrame;
     private long lockSignal;
     private boolean lockAudio, lockVideo, lockMatch, hiddenMedia;
@@ -85,6 +91,8 @@ public class Listener extends AccessibilityService {
         return value==null ? "" : value.toString();
     }
     private void accepted(boolean voice) {
+        phase="answer-action";
+        if(floating!=null)floating.hideProgress();
         inviteAt=0;
         next=SystemClock.elapsedRealtime()+5000;
         if(speaker!=null)speaker.afterAnswer(voice);
@@ -101,6 +109,14 @@ public class Listener extends AccessibilityService {
                     if(key.equals("bt_on")||key.equals("bt_restore"))Monitor.sync(this);
                     return;
                 }
+                if("float".equals(key)){
+                    // Restore the foreground monitor before removing the visible window.
+                    // Do not cancel an in-progress answer or speaker check.
+                    Monitor.sync(this);
+                    if(floating!=null)floating.update();
+                    Quick.refresh();
+                    return;
+                }
                 if(key!=null && (key.startsWith("float") || key.endsWith("Hint")
                         || key.equals("intro") || key.equals("askedPost"))) {
                     if(floating!=null)floating.update();
@@ -113,6 +129,7 @@ public class Listener extends AccessibilityService {
                 Quick.refresh();
             };
     void cancelFollow() {
+        if(floating!=null)floating.hideProgress();
         handler.removeCallbacksAndMessages(null);
         validUntil = 0;
         lockSignal=0;
@@ -242,7 +259,7 @@ public class Listener extends AccessibilityService {
             boolean state=event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             boolean voip=state && "com.tencent.mm.plugin.voip.ui.VideoActivity".equals(event.getClassName());
             if(voip && windowId>=0) {
-                windowSeen=now;
+                voipSeen=windowSeen=now;
                 boolean first=videoWindow!=windowId;
                 videoWindow=windowId;
                 if(first || (lockSignal>0 && locked())) {
@@ -380,7 +397,12 @@ public class Listener extends AccessibilityService {
             confirmedVoice=rules.voice && !rules.video;
             inviteAt=WX.equals(pkg) && ((n.contentIntent!=null && WX.equals(n.contentIntent.getCreatorPackage()))
                     || (n.fullScreenIntent!=null && WX.equals(n.fullScreenIntent.getCreatorPackage()))) ? now : 0;
-            if(locked() && inviteAt>0 && Rules.recentWindow(videoWindow,windowSeen,now)
+            phase="notice";
+            if(inviteAt>0 && floating!=null && android.os.Build.VERSION.SDK_INT>=34)
+                floating.showProgress("正在打开微信来电",3000);
+            // An updated notification can arrive after the full-screen activity.
+            // Keep its verified id, even when the phone is unlocked.
+            if(inviteAt>0 && Rules.recentWindow(videoWindow,voipSeen,now)
                     && android.os.Build.VERSION.SDK_INT>=34 && focusedCall(videoWindow)){
                 trace("call notification after focused window");
                 follow();retrySurface(10);return;
@@ -452,10 +474,14 @@ public class Listener extends AccessibilityService {
         // Android throttles per-window captures for 333 ms.
         if(now-lastFrame<355){retrySurface(360-(now-lastFrame));return;}
         if(!focusedCall(id)) {
+            phase="waiting-focus";
             if(now-firstWindowAt<100)trace("waiting for focused call window");
             if(now-token<6000) retrySurface(now-firstWindowAt<800?100:350);
             return;
         }
+        if(floating!=null && !hiddenMedia)
+            floating.showProgress("正在自动接听", (int)Math.max(300,6500-(now-token)));
+        phase="capture";
         handler.removeCallbacks(surfaceRetry);
         takingFrame=true;
         lastFrame=now;
@@ -463,6 +489,7 @@ public class Listener extends AccessibilityService {
             takeScreenshotOfWindow(id,getMainExecutor(),new TakeScreenshotCallback() {
                 public void onFailure(int code) {
                     takingFrame=false;
+                    phase="capture-failed-"+code;
                     trace("call window capture failed code="+code);
                     if(validCall(id,token) && SystemClock.elapsedRealtime()-token<6000)
                         retrySurface(360);
@@ -479,6 +506,8 @@ public class Listener extends AccessibilityService {
                                 .getMaximumWindowMetrics().getBounds();
                         int width=hw.getWidth(), height=hw.getHeight();
                         if(width!=screen.width() || height!=screen.height()) {
+                            phase="dimensions";
+                            if(SystemClock.elapsedRealtime()-token<6000)retrySurface(360);
                             trace("call window dimensions differ");
                             return;
                         }
@@ -498,6 +527,7 @@ public class Listener extends AccessibilityService {
                         ButtonPair.Target target=ButtonPair.find(pixels,w,h);
                         java.util.Arrays.fill(pixels,0);
                         if(target==null) {
+                            phase="waiting-buttons";
                             trace("no matching call controls");
                             if(SystemClock.elapsedRealtime()-token<6000)
                                 retrySurface(Math.max(10,360-(SystemClock.elapsedRealtime()-now)));
@@ -517,6 +547,7 @@ public class Listener extends AccessibilityService {
                             confirmedVoice=media==Modes.VOICE;
                             unresolved=media==0;
                         }
+                        phase="buttons-found";
                         AccessibilityNodeInfo active=getRootInActiveWindow();
                         if(active==null || active.getWindowId()!=id || !WX.equals(active.getPackageName())){retrySurface(360);return;}
                         if(!validCall(id,token) || !focusedCall(id)
@@ -529,14 +560,18 @@ public class Listener extends AccessibilityService {
                                     .StrokeDescription(path,0,45)).build();
                         final boolean voiceForThisCall=confirmedVoice;
                         final boolean verifyToolbar=unresolved;
+                        phase="dispatch";
                         if(dispatchGesture(tap,new GestureResultCallback(){
                             public void onCompleted(android.accessibilityservice.GestureDescription g) {
+                                phase="tap-completed";
+                                if(floating!=null)floating.hideProgress();
                                 if(speaker!=null)speaker.afterAnswer(voiceForThisCall,verifyToolbar);
                                 long done=SystemClock.elapsedRealtime();
                                 trace("green control tap completed fromNoticeMs="+(done-token)
                                         +" fromWindowMs="+(done-firstWindowAt)+" captureAndTapMs="+(done-now));
                             }
                             public void onCancelled(android.accessibilityservice.GestureDescription g) {
+                                phase="tap-cancelled";
                                 trace("green control tap cancelled");
                                 if(inviteAt==0 && videoWindow==id && SystemClock.elapsedRealtime()-token<6000){
                                     next=0;inviteAt=token;retrySurface(370);
@@ -547,6 +582,8 @@ public class Listener extends AccessibilityService {
                             next=SystemClock.elapsedRealtime()+5000;
                         } else retrySurface(380);
                     } catch (RuntimeException e) {
+                        phase="processing-error";
+                        if(validCall(id,token) && SystemClock.elapsedRealtime()-token<6000)retrySurface(370);
                         trace("call window processing failed "+e.getClass().getSimpleName());
                     } finally {
                         if(cpu!=null) cpu.recycle();

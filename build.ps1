@@ -12,7 +12,7 @@ if (Test-Path "C:\Program Files\Android\Android Studio\jbr\bin\javac.exe") {
 }
 $env:Path="$env:JAVA_HOME\bin;$env:Path"
 New-Item -Force -ItemType Directory out/test | Out-Null
-javac -encoding UTF-8 -d out/test src/Rules.java src/ButtonPair.java src/Callers.java src/Modes.java src/Times.java src/LayoutSpec.java Test.java
+javac -encoding UTF-8 -d out/test src/Rules.java src/ButtonPair.java src/Callers.java src/Modes.java src/Times.java src/LayoutSpec.java src/FloatPress.java Test.java
 java -cp out/test local.wecall.Test
 
 # Compile into an empty directory so deleted classes cannot enter a later build.

@@ -65,6 +65,13 @@ public class Main extends PrivateActivity {
             if(key.equals("restricted") && on && contacts().isEmpty()){
                 render();edit(true);return;
             }
+            if(key.equals("float")){
+                // Visibility never changes the call channels or pause state.
+                p.edit().putBoolean("float",on).apply();
+                render();
+                if(on || Options.selected(p)!=0)prompt();
+                return;
+            }
             if(key.equals("bt_on")){
                 if(on)bluetoothPermission(true);
                 else p.edit().putBoolean("bt_on",false).apply();
@@ -77,7 +84,7 @@ public class Main extends PrivateActivity {
                 default:p.edit().putBoolean(key,on).apply();
             }
             render();
-            if(on && !key.equals("restricted"))prompt(false);
+            if(on && !key.equals("restricted"))prompt();
         });
         toggles.put(key,sw);return sw;
     }
@@ -337,12 +344,26 @@ public class Main extends PrivateActivity {
                     .putExtra("extra_pkgname",getPackageName()));
         }
     }
+    private void batteryPolicy(){
+        Uri app=Uri.fromParts("package",getPackageName(),null);
+        if(xiaomi()){
+            // MIUI exposes its per-app power policy separately from Android Doze.
+            launch(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,app)
+                    .setPackage("com.miui.securitycenter"));
+        }else{
+            launch(new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL",app));
+        }
+    }
     private void permissions() {
         Sheet d=new Sheet(this,"权限管理","点击右侧状态即可管理对应权限。");
         List<String[]> rows=new ArrayList<>();
         rows.add(new String[]{"无障碍服务",Quick.connected?"已连接":"待开启",!Quick.connected && xiaomi()?SERVICE_HINT:"识别来电和操作接听按钮"});
         rows.add(new String[]{"运行通知",notifications()?"已允许":"未开启","显示接听状态和暂停按钮"});
         if(xiaomi())rows.add(new String[]{"后台弹出界面","去检查","允许从后台打开微信来电页"});
+        final int batteryRow=rows.size();
+        rows.add(new String[]{"省电策略","去设置",xiaomi()?
+                "建议在「电量消耗」中选择「无限制」，避免锁屏后错过来电":
+                "允许助手在后台运行，减少锁屏漏接"});
         rows.add(new String[]{"附近设备",BluetoothPlan.granted(this)?"已允许":"按需授权","仅用于选择和连接已配对设备"});
         for(int i=0;i<rows.size();i++){
             int id=i;String[] vals=rows.get(i);
@@ -352,7 +373,9 @@ public class Main extends PrivateActivity {
             TextView desc=d.text(vals[2],12,GRAY,false);desc.setPadding(0,dp(4),dp(5),0);content.addView(desc);
             TextView chip=d.button(vals[1]+"  ›",PINK,0xfff1e5ec,()->{
                 d.dismiss();
-                if(id==rows.size()-1)bluetoothPermission(false);else permission(id);
+                if(id==batteryRow)batteryPolicy();
+                else if(id==rows.size()-1)bluetoothPermission(false);
+                else permission(id);
             });
             chip.setMinHeight(dp(48));
             chip.setContentDescription(vals[0]+"，"+vals[1]+"，点击管理");
@@ -362,13 +385,12 @@ public class Main extends PrivateActivity {
         d.action("关闭",true,d::dismiss);
         d.show();
     }
-    private void prompt(boolean first){
+    private void prompt(){
         if(asking || isFinishing() || !hasWindowFocus()) return;
         int step=!Quick.connected ? 0 :
                 !notifications() && !p.getBoolean("postHint",false) ? 1 :
                 xiaomi() && !p.getBoolean("popupHint",false) ? 2 : -1;
         if(step<0)return;
-        if(!first && step==0 && !p.getBoolean("float",true) && p.getBoolean("paused",false))return;
         String[] titles={"启用无障碍服务","显示运行通知","允许后台弹出界面"};
         String[] notes={(xiaomi()?SERVICE_HINT+"。":"在无障碍设置中开启「微信来电助手」。")+"\n\n助手会识别微信来电、点击接听并显示悬浮开关。仅对已确认的来电窗口在内存中识别按钮，不保存画面。",
             "显示自动接听状态和暂停按钮。不授权也可以使用自动接听。",
@@ -479,7 +501,7 @@ public class Main extends PrivateActivity {
         manage=label("",14,PINK,true);manage.setGravity(Gravity.CENTER_VERTICAL);
         manage.setMinimumHeight(dp(43));manage.setPadding(dp(48),0,0,dp(5));
         manage.setOnClickListener(v->edit(contacts().isEmpty() || p.getBoolean("restricted",false)));more.addView(manage);
-        line(more);option(more,4,"float","悬浮开关","轻点开关，长按回主页，拖动贴边");
+        line(more);option(more,4,"float","显示悬浮按钮","关闭后只隐藏按钮，自动接听由首页总开关控制");
         LinearLayout bt=section("蓝牙音频");
         btInfo=option(bt,5,"bt_on","自动连接蓝牙","");
         btManage=label("",14,PINK,true);btManage.setGravity(Gravity.CENTER_VERTICAL);
@@ -500,7 +522,7 @@ public class Main extends PrivateActivity {
             scroll.postDelayed(()->{
                 if(!hasWindowFocus())return;
                 p.edit().putBoolean("intro",true).apply();
-                prompt(true);
+                prompt();
             },500);
         }
     }
@@ -517,7 +539,7 @@ public class Main extends PrivateActivity {
         super.onResume();Monitor.sync(this);refresh.run();
         if(resumeSetup) status.postDelayed(()->{
             resumeSetup=false;
-            if(Quick.connected)prompt(true);
+            if(Quick.connected)prompt();
         },650);
     }
     public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -533,7 +555,7 @@ public class Main extends PrivateActivity {
             }else dialog.warn("未获得通讯录权限，仍可手动添加");
         }
         if(code==38 && configureAfter && BluetoothPlan.granted(this))configure();
-        if(code==19)status.postDelayed(()->prompt(true),400);
+        if(code==19)status.postDelayed(()->prompt(),400);
     }
     protected void onPause(){status.removeCallbacks(refresh);super.onPause();}
 }
