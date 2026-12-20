@@ -1,0 +1,27 @@
+# Local build products and signing material
+/out/
+/dist/
+*.apk
+*.idsig
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.dpapi
+.env*
+local.properties
+# Device captures, traces and temporary files
+/capture*/
+/timing.csv
+*.log
+*.mp4
+*.trace
+*.winscope
+*.hprof
+*.zip
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

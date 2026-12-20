@@ -1,0 +1,31 @@
+<manifest android:versionCode="33" android:versionName="2.9.3" xmlns:android="http://schemas.android.com/apk/res/android" package="local.wecall">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+<!-- Android filters PendingIntent creator information for packages the caller cannot see. -->
+<queries>
+    <package android:name="com.tencent.mm"/>
+</queries>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+<uses-permission android:name="android.permission.READ_CONTACTS"/>
+<application android:icon="@mipmap/launcher" android:label="微信来电助手" android:allowBackup="false" android:theme="@style/AppTheme">
+<receiver android:name=".Wake" android:exported="false"/>
+<service android:name=".Monitor" android:stopWithTask="false" android:exported="false" android:foregroundServiceType="specialUse">
+    <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="User-enabled real-time WeChat call assistance while accessibility monitoring is active"/>
+</service>
+<activity android:name=".About" android:exported="false" android:excludeFromRecents="true" android:autoRemoveFromRecents="true"/>
+<activity android:excludeFromRecents="true" android:autoRemoveFromRecents="true" android:resizeableActivity="true" android:name=".Main" android:launchMode="singleTop" android:exported="true">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+</activity>
+<activity android:excludeFromRecents="true" android:autoRemoveFromRecents="true" android:name=".Demo" android:exported="false"/><receiver android:name=".Demo$Result" android:exported="false"/><service android:name=".Listener" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+<intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+<meta-data android:name="android.accessibilityservice" android:resource="@xml/service"/>
+</service><service android:name=".Quick" android:label="微信自动接听" android:icon="@android:drawable/sym_action_call"
+ android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+<intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+</service></application></manifest>

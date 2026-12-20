@@ -1,0 +1,10 @@
+<resources>
+ <color name="icon_pink">#FF8FB6</color>
+ <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowLightStatusBar">true</item>
+  <item name="android:windowLightNavigationBar">true</item>
+  <item name="android:colorAccent">#99506c</item>
+  <item name="android:windowBackground">#F5F6FA</item>
+  <item name="android:fontFamily">sans-serif</item>
+ </style>
+</resources>
