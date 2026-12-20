@@ -394,7 +394,7 @@ public class Main extends PrivateActivity {
         String[] titles={"启用无障碍服务","显示运行通知","允许后台弹出界面"};
         String[] notes={(xiaomi()?SERVICE_HINT+"。":"在无障碍设置中开启「微信来电助手」。")+"\n\n助手会识别微信来电、点击接听并显示悬浮开关。仅对已确认的来电窗口在内存中识别按钮，不保存画面。",
             "显示自动接听状态和暂停按钮。不授权也可以使用自动接听。",
-            "小米系统需要为「微信来电助手」允许后台弹出界面，才能从通知打开来电。若已允许，可直接关闭提示。"};
+            "请允许「微信来电助手」在后台弹出界面，以便从通知打开来电页。若已允许，可直接关闭提示。"};
         if(step==1)p.edit().putBoolean("postHint",true).apply();
         if(step==2)p.edit().putBoolean("popupHint",true).apply();
         asking=true;
