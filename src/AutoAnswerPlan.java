@@ -1,0 +1,7 @@
+package local.wecall;
+import android.app.*; import android.content.*; import java.util.*;
+final class AutoAnswerPlan {
+ static final String ACTION="local.wecall.AUTO_ANSWER_ALARM";
+ static void schedule(Context c){ SharedPreferences p=c.getSharedPreferences("options",0); AlarmManager a=c.getSystemService(AlarmManager.class); PendingIntent pi=PendingIntent.getBroadcast(c,77,new Intent(c,Wake.class).setAction(ACTION),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE); Set<String> slots=p.getStringSet("auto_slots",Collections.emptySet()); if(!p.getBoolean("auto_slots_on",false)||slots.isEmpty()){a.cancel(pi);return;} Calendar n=Calendar.getInstance(), best=null; for(String z:slots){String[]v=z.split("-"); for(String q:new String[]{v[0],v[1]}){Calendar x=(Calendar)n.clone();int m=Integer.parseInt(q);x.set(Calendar.HOUR_OF_DAY,m/60);x.set(Calendar.MINUTE,m%60);x.set(Calendar.SECOND,0);x.set(Calendar.MILLISECOND,0);if(!x.after(n))x.add(Calendar.DATE,1);if(best==null||x.before(best))best=x;}} if(best!=null)a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,best.getTimeInMillis(),pi); }
+ static void run(Context c){SharedPreferences p=c.getSharedPreferences("options",0);Calendar n=Calendar.getInstance();int m=n.get(Calendar.HOUR_OF_DAY)*60+n.get(Calendar.MINUTE);boolean on=Times.active(p.getStringSet("auto_slots",Collections.emptySet()),m);p.edit().putBoolean("paused",!on).apply();Monitor.sync(c);schedule(c);}
+}

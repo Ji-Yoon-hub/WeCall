@@ -194,7 +194,7 @@ public class Main extends PrivateActivity {
             state.putStringArrayList("draft",new ArrayList<>(draft));
         }
     }
-    private TextView btInfo,btManage;
+    private TextView btInfo,btManage,autoManage;
     private boolean configureAfter;
     private void bluetoothPermission(boolean setup){
         if(!BluetoothPlan.granted(this)){
@@ -267,6 +267,11 @@ public class Main extends PrivateActivity {
         draw.run();
         d.body.addView(new View(this),1,dp(9));d.body.addView(d.button("＋  添加时段",PINK,0xfff3eaf0,()->chooseTime(slots,null,480,540,draw)));
         d.show();
+    }
+    private void configureAuto(){
+        Sheet d=new Sheet(this,"自动接听时段","时段内自动接听，时段外自动暂停。系统回收应用后由闹钟恢复。强制停止或关闭无障碍服务时无法绕过系统限制。");
+        ArrayList<String> slots=new ArrayList<>(p.getStringSet("auto_slots",Collections.emptySet())); LinearLayout rows=d.group(true);d.body.addView(rows);
+        Runnable[] draw={null}; draw[0]=()->{rows.removeAllViews();for(String slot:new ArrayList<>(slots)){String[]q=slot.split("-");LinearLayout r=d.item(rows);r.addView(d.text(Times.fmt(Integer.parseInt(q[0]))+" – "+Times.fmt(Integer.parseInt(q[1])),15,INK,true),fill());r.addView(d.button("删除",0xffae3144,0xffffe6ec,()->{slots.remove(slot);draw[0].run();}));}if(slots.isEmpty())rows.addView(d.text("暂无时段",13,GRAY,false));};draw[0].run();d.body.addView(d.button("＋ 添加时段",PINK,0xfff3eaf0,()->chooseTime(slots,null,480,540,draw[0])));d.action("取消",false,d::dismiss);d.action("保存",true,()->{p.edit().putStringSet("auto_slots",new HashSet<>(slots)).putBoolean("auto_slots_on",!slots.isEmpty()).apply();AutoAnswerPlan.schedule(this);d.dismiss();render();});d.show();
     }
     private void chooseTime(List<String> slots,String old,int from,int to,Runnable draw){
         Sheet d=new Sheet(this,"选择开始时间","第 1 步，共 2 步。到点后尝试连接蓝牙设备。");
@@ -420,6 +425,7 @@ public class Main extends PrivateActivity {
         toggles.get("restricted").setChecked(restricted);
         boolean bt=p.getBoolean("bt_on",false);
         toggles.get("bt_on").setChecked(bt);
+        autoManage.setText(p.getStringSet("auto_slots",Collections.emptySet()).isEmpty()?"添加接听时段   ›":"管理接听时段   ›");
         btInfo.setText(bt?(Quick.connected?p.getString("bt_status","等待执行"):"需要无障碍服务"):"按时段连接已配对设备");
         int size=p.getStringSet("bt_slots",Collections.emptySet()).size();
         btManage.setText(size==0?"选择设备和时段   ›":"管理设备和 "+size+" 个时段   ›");
@@ -502,6 +508,9 @@ public class Main extends PrivateActivity {
         manage.setMinimumHeight(dp(43));manage.setPadding(dp(48),0,0,dp(5));
         manage.setOnClickListener(v->edit(contacts().isEmpty() || p.getBoolean("restricted",false)));more.addView(manage);
         line(more);option(more,4,"float","显示悬浮按钮","关闭后只隐藏按钮，自动接听由首页总开关控制");
+        LinearLayout auto=section("自动接听时段");
+        option(auto,6,"auto_slots_on","定时自动接听","时段内自动接听，时段外自动暂停");
+        autoManage=label("管理接听时段   ›",14,PINK,true);autoManage.setGravity(Gravity.CENTER_VERTICAL);autoManage.setMinHeight(dp(45));autoManage.setPadding(dp(48),0,0,dp(4));autoManage.setOnClickListener(v->configureAuto());auto.addView(autoManage);
         LinearLayout bt=section("蓝牙音频");
         btInfo=option(bt,5,"bt_on","自动连接蓝牙","");
         btManage=label("",14,PINK,true);btManage.setGravity(Gravity.CENTER_VERTICAL);
